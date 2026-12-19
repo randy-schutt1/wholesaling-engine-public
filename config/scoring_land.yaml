@@ -1,0 +1,51 @@
+# Land lead scoring config — deterministic, mirrors config/scoring.yaml's shape.
+# Vacant-land wholesaling: tax delinquency is THE dominant distress signal (owners
+# quietly let small annual bills lapse rather than fight anything), not code
+# violations or foreclosure. See STRATEGY.md / data-sources/palm-beach-county.md.
+#
+# Money signals reuse the EXACT key names from scoring.yaml (high_equity,
+# spread_meets_70_rule) so pipeline/scoring.py's MONEY_KEYS + A-tier stacking gate
+# work unmodified across both verticals — computed differently underneath via
+# pipeline/land_comps.py (price-per-acre comps), not ARV*0.70.
+
+version: 1
+market: palm-beach-county-fl-land
+
+signals:
+  # --- Motivation (distress) signals ---
+  tax_delinquent:            { weight: 30, desc: "Delinquent property taxes — THE dominant land-distress signal" }
+  owned_decades_plus:        { weight: 20, desc: "Owned 20+ years (MONTHS_SINCE_SALE >= 240) — legacy lot owner" }
+  absentee_owner:            { weight: 15, desc: "Mailing address != property address" }
+  out_of_state_owner:        { weight: 15, desc: "Mailing address outside FL — more relevant for land than houses" }
+  probate_inherited:         { weight: 15, desc: "Probate case filed; owner likely deceased/heirs" }
+  hoa_poa_delinquent:        { weight: 15, desc: "HOA/POA road-maintenance dues delinquent" }
+  legacy_platted_lot:        { weight: 10, desc: "Subdivision matches known legacy small-lot platted pattern" }
+  multiple_lots_same_owner:  { weight: 10, desc: "Owner holds 2+ parcels — package buy, easier to negotiate" }
+  low_value_relative_to_subdivision_norm: { weight: 10, desc: "Assessed well below subdivision/zip median — speculative-era purchase" }
+
+  # --- MONEY signals (same key names as scoring.yaml) ---
+  high_equity:               { weight: 25, desc: "Assessed value far below comp price/acre — low-basis spread" }
+  spread_meets_70_rule:      { weight: 25, desc: "Comp price/acre minus assignment fee leaves positive MAO" }
+
+disqualifiers:
+  low_no_spread:              { weight: -40, desc: "No room between comp price/acre and assignment fee" }
+  recently_sold_flipped:      { weight: -20, desc: "Sold in last ~12 months — no room, likely already flipped" }
+  corporate_institutional:    { weight: -10, desc: "Owned by a builder/developer entity already — not a motivated seller" }
+  landlocked_or_easement_only: { weight: -10, desc: "Flagged landlocked/easement-access — needs manual diligence before A-tier mail" }
+
+hard_excludes:
+  - on_suppression_list
+  - confirmed_unbuildable   # only ever set from verified manual/zoning research, never guessed
+
+tiers:
+  A: { min: 75, mail: true,  action: "DIRECT MAIL + optional email/DM; warm SMS/AI-voice on reply; prep call brief" }
+  B: { min: 50, mail: false, action: "Light email/DM where contact found; mail only if budget allows" }
+  C: { min: 30, mail: false, action: "Annual recheck only" }
+  D: { min: 0,  mail: false, action: "Ignore" }
+
+mail_policy:
+  min_tier_to_mail: A
+
+stacking:
+  require_money_signal_for_A: true
+  min_motivation_signals_for_A: 2

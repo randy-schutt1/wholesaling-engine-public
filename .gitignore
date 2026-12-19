@@ -1,0 +1,14 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+.DS_Store
+scratch/
+logs/
+.claude/
+# SQLite journal/WAL temp files -- transient, never meaningful to persist.
+# data/wholesaling.db itself and exports/ ARE tracked: GitHub Actions runners are
+# ephemeral, so the DB is committed back after each nightly run to persist state.
+*.db-journal
+*.db-wal
+*.db-shm

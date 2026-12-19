@@ -1,0 +1,52 @@
+# Lead scoring config — deterministic. The pipeline reads this; the model does NOT
+# invent scores. Edit weights here to tune the funnel. See STRATEGY.md §5.
+#
+# Score = sum(signal weights present) → clamped 0..100 → tier.
+# Disqualifiers can drive score negative (→ tier D / ignore).
+
+version: 1
+market: palm-beach-county-fl
+
+signals:
+  # --- Motivation (distress) signals: get attention ---
+  absentee_owner:            { weight: 15, desc: "Mailing address != property address" }
+  vacant:                    { weight: 20, desc: "Vacancy indicator (USPS/utility/visual)" }
+  code_violation:            { weight: 15, desc: "Open code enforcement case or lien" }
+  tax_delinquent:            { weight: 15, desc: "Delinquent property taxes / on certificate list" }
+  probate_inherited:         { weight: 15, desc: "Probate case filed; owner likely deceased/heirs" }
+  pre_foreclosure:           { weight: 20, desc: "Lis pendens / mortgage foreclosure case filed" }
+  tired_landlord:            { weight: 15, desc: "Eviction filed by owner; rental fatigue" }
+  out_of_state_owner:        { weight: 10, desc: "Mailing address outside FL" }
+  owned_10y_plus:            { weight: 10, desc: "Last sale date > 10 years ago" }
+  expired_listing:           { weight: 10, desc: "Recently listed, did not sell" }
+
+  # --- MONEY signals: get a DEAL (weighted up vs. ChatGPT's plan) ---
+  high_equity:               { weight: 25, desc: "Est. equity > 50% (value - est. liens)" }
+  spread_meets_70_rule:      { weight: 25, desc: "ARV*0.70 - repairs - fee leaves room (see underwriting)" }
+
+disqualifiers:
+  low_no_equity:             { weight: -40, desc: "Little/no equity — no room for an offer" }
+  recently_sold_refi:        { weight: -20, desc: "Sold or refinanced in last ~18 months" }
+  newer_luxury_no_spread:    { weight: -15, desc: "Newer/high-end, comps leave no margin" }
+  corporate_institutional:   { weight: -10, desc: "Institutional owner (unless intentionally targeted)" }
+
+hard_excludes:
+  - on_suppression_list      # do_not_contact = true → never surface, never send
+  - homestead_owner_occupied_no_distress  # owner-occupied + zero distress signal
+
+tiers:
+  A: { min: 75, mail: true,  action: "DIRECT MAIL + optional email/DM; warm SMS/AI-voice on reply; prep call brief" }
+  B: { min: 50, mail: false, action: "Light email/DM where contact found; mail only if budget allows" }
+  C: { min: 30, mail: false, action: "Annual recheck only" }
+  D: { min: 0,  mail: false, action: "Ignore" }
+
+# Mail is gated to tier A by default — the quality filter that controls mail spend.
+# Flip B.mail to true to widen the mail net once the funnel is proven.
+mail_policy:
+  min_tier_to_mail: A
+
+# A "stacked" lead = 2+ motivation signals AND at least one money signal.
+# The daily shortlist prioritizes stacked A-tier leads first.
+stacking:
+  require_money_signal_for_A: true
+  min_motivation_signals_for_A: 2
